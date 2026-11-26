@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gestion des commandes</title>
+<style>
+:root{
+  --bg:#f4f5f3; --card:#ffffff; --ink:#1c2226; --muted:#65707a; --line:#dde1e4;
+  --accent:#2c5b7a; --accent-ink:#ffffff; --danger:#b3261e;
+  --s-wait:#9a6700; --s-wait-bg:#fff1cc;
+  --s-prog:#1f5fa8; --s-prog-bg:#dcebfb;
+  --s-done:#1d7a46; --s-done-bg:#d9f1e2;
+  --s-deliv:#4b5560; --s-deliv-bg:#e4e7ea;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --bg:#15191c; --card:#1f2529; --ink:#e8ecef; --muted:#9aa5ae; --line:#333b41;
+    --accent:#7fb3d6; --accent-ink:#10202b; --danger:#f2b8b5;
+    --s-wait:#f2c35c; --s-wait-bg:#3a2f12;
+    --s-prog:#8ebfee; --s-prog-bg:#16293d;
+    --s-done:#7fd6a2; --s-done-bg:#14301f;
+    --s-deliv:#b8c2cb; --s-deliv-bg:#2c333a;
+    color-scheme:dark;
+  }
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink);font-size:16px;line-height:1.45;
+  padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+[hidden]{display:none!important}
+button,input,select,textarea{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+
+/* Login */
+#login{min-height:100vh;display:grid;place-items:center;padding:20px}
+.login-box{width:100%;max-width:380px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:26px}
+.login-box h1{margin:0 0 4px;font-size:1.5rem}
+.login-box p{margin:0 0 18px;color:var(--muted)}
+
+/* Fields */
+label{display:block;font-weight:600;font-size:.9rem;margin:12px 0 5px}
+input,select,textarea{width:100%;padding:11px 12px;border:1px solid var(--line);border-radius:9px;background:var(--bg);min-height:46px}
+textarea{min-height:90px;resize:vertical}
+.btn{border:0;border-radius:9px;padding:12px 16px;font-weight:600;cursor:pointer;min-height:46px}
+.btn-main{background:var(--accent);color:var(--accent-ink)}
+.btn-ghost{background:transparent;border:1px solid var(--line)}
+.btn-danger{background:transparent;color:var(--danger);border:1px solid var(--danger)}
+.full{width:100%;margin-top:18px}
+
+/* App */
+header.top{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line);padding:12px 16px}
+.top-row{display:flex;align-items:center;gap:10px;max-width:900px;margin:0 auto}
+.top-row h1{flex:1;margin:0;font-size:1.2rem}
+.top-row .btn{padding:9px 13px;min-height:40px}
+.tools{max-width:900px;margin:10px auto 0}
+.chips{display:flex;gap:8px;overflow-x:auto;padding:10px 0 2px;scrollbar-width:none}
+.chip{flex:none;border:1px solid var(--line);background:var(--card);border-radius:99px;padding:7px 13px;cursor:pointer;font-size:.88rem;white-space:nowrap}
+.chip[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+main{max-width:900px;margin:0 auto;padding:14px 16px 110px}
+.list{display:grid;gap:12px}
+.order{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;display:grid;grid-template-columns:76px 1fr;gap:12px;cursor:pointer}
+.thumb{width:76px;height:76px;border-radius:9px;background:var(--bg);border:1px solid var(--line);display:grid;place-items:center;overflow:hidden;color:var(--muted);font-weight:700;font-size:.85rem}
+.thumb img{width:100%;height:100%;object-fit:cover}
+.o-head{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+.o-num{font-weight:700;font-size:1.05rem}
+.o-date{color:var(--muted);font-size:.85rem}
+.o-name{font-size:1rem;margin:1px 0 6px;word-break:break-word}
+.o-note{color:var(--muted);font-size:.88rem;margin:0 0 8px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.status{border:0;border-radius:99px;padding:6px 10px;font-weight:600;font-size:.85rem;min-height:36px;width:auto;appearance:auto}
+.st-0{background:var(--s-wait-bg);color:var(--s-wait)}
+.st-1{background:var(--s-prog-bg);color:var(--s-prog)}
+.st-2{background:var(--s-done-bg);color:var(--s-done)}
+.st-3{background:var(--s-deliv-bg);color:var(--s-deliv)}
+.empty{text-align:center;color:var(--muted);padding:44px 10px}
+.fab{position:fixed;right:16px;bottom:calc(16px + env(safe-area-inset-bottom,0px));box-shadow:0 4px 14px rgba(0,0,0,.25);border-radius:99px;padding:14px 20px}
+
+/* Dialog */
+dialog{border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--ink);padding:0;width:min(520px,94vw);max-height:92vh}
+dialog::backdrop{background:rgba(0,0,0,.5)}
+.dlg{padding:18px;overflow:auto;max-height:92vh}
+.dlg h2{margin:0 0 4px;font-size:1.25rem}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.actions{display:flex;gap:10px;margin-top:18px;flex-wrap:wrap}
+.actions .btn-main{flex:1}
+.filelink{display:inline-block;margin-top:6px;color:var(--accent);font-weight:600}
+.preview{margin-top:8px;max-width:100%;max-height:220px;border-radius:9px;border:1px solid var(--line)}
+#toast{position:fixed;left:50%;transform:translateX(-50%);bottom:90px;background:var(--ink);color:var(--bg);padding:11px 16px;border-radius:10px;z-index:20;max-width:90vw}
+.err{color:var(--danger);min-height:1.3em;margin:10px 0 0;font-size:.9rem}
+@media (prefers-reduced-motion:no-preference){ .order{transition:border-color .15s} .order:hover{border-color:var(--accent)} }
+</style>
+</head>
+<body>
+
+<!-- Connexion -->
+<section id="login" hidden>
+  <form class="login-box" id="login-form">
+    <h1>Gestion des commandes</h1>
+    <p>Connectez-vous pour accéder aux commandes.</p>
+    <label for="l-email">E-mail</label>
+    <input id="l-email" type="email" autocomplete="username" required>
+    <label for="l-pass">Mot de passe</label>
+    <input id="l-pass" type="password" autocomplete="current-password" required>
+    <p class="err" id="login-err" role="alert"></p>
+    <button class="btn btn-main full" type="submit">Se connecter</button>
+  </form>
+</section>
+
+<!-- Application -->
+<div id="app" hidden>
+  <header class="top">
+    <div class="top-row">
+      <h1>Commandes</h1>
+      <button class="btn btn-ghost" id="logout" type="button">Déconnexion</button>
+    </div>
+    <div class="tools">
+      <input id="search" type="search" placeholder="Rechercher un client ou un numéro de commande" aria-label="Rechercher">
+      <div class="chips" id="chips"></div>
+    </div>
+  </header>
+  <main>
+    <div class="list" id="list"></div>
+  </main>
+  <button class="btn btn-main fab" id="add" type="button">+ Nouvelle commande</button>
+</div>
+
+<!-- Formulaire commande -->
+<dialog id="dlg">
+  <form class="dlg" id="form">
+    <h2 id="dlg-title">Nouvelle commande</h2>
+    <label for="f-name">Nom du client</label>
+    <input id="f-name" required>
+    <div class="row2">
+      <div>
+        <label for="f-num">N° de commande</label>
+        <input id="f-num" required>
+      </div>
+      <div>
+        <label for="f-date">Date de réception</label>
+        <input id="f-date" type="date" required>
+      </div>
+    </div>
+    <label for="f-status">Statut</label>
+    <select id="f-status"></select>
+    <label for="f-note">Note</label>
+    <textarea id="f-note" placeholder="Détails, remarques…"></textarea>
+    <label for="f-file">Image ou PDF de la commande</label>
+    <input id="f-file" type="file" accept="image/*,application/pdf">
+    <div id="f-current"></div>
+    <p class="err" id="form-err" role="alert"></p>
+    <div class="actions">
+      <button class="btn btn-main" id="save" type="submit">Enregistrer</button>
+      <button class="btn btn-ghost" id="cancel" type="button">Annuler</button>
+      <button class="btn btn-danger" id="del" type="button" hidden>Supprimer</button>
+    </div>
+  </form>
+</dialog>
+
+<div id="toast" hidden></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.58.0/dist/umd/supabase.js"></script>
+<script>
+const SUPABASE_URL = "https://dmtbxfafhjrznzwtwzkv.supabase.co";
+const SUPABASE_KEY = "sb_publishable_GHp0IiAo_a0xTe3Hqg4Mkw_UszpZxCY";
+const BUCKET = "orders";
+const STATUSES = ["En attente", "En cours", "Terminée", "Livré"];
+
+const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+const $ = s => document.querySelector(s);
+
+let orders = [];
+let urls = {};          // file_path -> signed URL
+let statusFilter = "Tous";
+let editing = null;     // order being edited, or null for a new one
+
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const isImage = p => /\.(jpe?g|png|gif|webp|bmp|heic|avif)$/i.test(p || "");
+const fmtDate = d => d ? new Date(d + "T00:00:00").toLocaleDateString("fr-FR") : "";
+
+function toast(msg){
+  const t = $("#toast");
+  t.textContent = msg; t.hidden = false;
+  clearTimeout(toast.id);
+  toast.id = setTimeout(() => t.hidden = true, 3500);
+}
+
+/* ---------- Session ---------- */
+sb.auth.onAuthStateChange((_event, session) => {
+  $("#login").hidden = !!session;
+  $("#app").hidden = !session;
+  if (session) setTimeout(load, 0);
+});
+
+$("#login-form").addEventListener("submit", async e => {
+  e.preventDefault();
+  $("#login-err").textContent = "";
+  const { error } = await sb.auth.signInWithPassword({
+    email: $("#l-email").value.trim(),
+    password: $("#l-pass").value
+  });
+  if (error) $("#login-err").textContent = "E-mail ou mot de passe incorrect.";
+});
+$("#logout").addEventListener("click", () => sb.auth.signOut());
+
+/* ---------- Données ---------- */
+async function load(){
+  const { data, error } = await sb.from("orders").select("*").order("created_at", { ascending: false });
+  if (error) { toast("Erreur de chargement : " + error.message); return; }
+  orders = data;
+  const paths = orders.map(o => o.file_path).filter(Boolean);
+  urls = {};
+  if (paths.length) {
+    const res = await sb.storage.from(BUCKET).createSignedUrls(paths, 3600);
+    (res.data || []).forEach(x => { if (x.signedUrl) urls[x.path] = x.signedUrl; });
+  }
+  render();
+}
+
+function render(){
+  const q = $("#search").value.trim().toLowerCase();
+  const counts = { "Tous": orders.length };
+  STATUSES.forEach(s => counts[s] = orders.filter(o => o.status === s).length);
+  $("#chips").innerHTML = ["Tous", ...STATUSES].map(s =>
+    `<button type="button" class="chip" data-s="${esc(s)}" aria-pressed="${statusFilter === s}">${esc(s)} (${counts[s]})</button>`).join("");
+
+  const shown = orders.filter(o =>
+    (statusFilter === "Tous" || o.status === statusFilter) &&
+    (!q || o.customer_name.toLowerCase().includes(q) || o.order_number.toLowerCase().includes(q)));
+
+  if (!shown.length) {
+    $("#list").innerHTML = `<div class="empty">${orders.length ? "Aucune commande ne correspond à la recherche." : "Aucune commande pour le moment. Appuyez sur « Nouvelle commande »."}</div>`;
+    return;
+  }
+  $("#list").innerHTML = shown.map(o => {
+    const url = urls[o.file_path];
+    const thumb = !o.file_path ? "—" : (isImage(o.file_path) && url ? `<img src="${esc(url)}" alt="" loading="lazy">` : "PDF");
+    const idx = STATUSES.indexOf(o.status);
+    return `<article class="order" data-id="${o.id}">
+      <div class="thumb">${thumb}</div>
+      <div>
+        <div class="o-head"><span class="o-num">N° ${esc(o.order_number)}</span><span class="o-date">${esc(fmtDate(o.receive_date))}</span></div>
+        <div class="o-name">${esc(o.customer_name)}</div>
+        ${o.note ? `<p class="o-note">${esc(o.note)}</p>` : ""}
+        <select class="status st-${idx}" data-id="${o.id}" aria-label="Statut de la commande ${esc(o.order_number)}">
+          ${STATUSES.map(s => `<option ${s === o.status ? "selected" : ""}>${s}</option>`).join("")}
+        </select>
+      </div>
+    </article>`;
+  }).join("");
+}
+
+$("#search").addEventListener("input", render);
+$("#chips").addEventListener("click", e => {
+  const b = e.target.closest(".chip"); if (!b) return;
+  statusFilter = b.dataset.s; render();
+});
+
+$("#list").addEventListener("click", e => {
+  if (e.target.closest("select")) return;
+  const card = e.target.closest(".order"); if (!card) return;
+  openForm(orders.find(o => o.id === card.dataset.id));
+});
+$("#list").addEventListener("change", async e => {
+  const sel = e.target.closest("select.status"); if (!sel) return;
+  const { error } = await sb.from("orders").update({ status: sel.value }).eq("id", sel.dataset.id);
+  if (error) { toast("Erreur : " + error.message); return; }
+  const o = orders.find(x => x.id === sel.dataset.id); if (o) o.status = sel.value;
+  render(); toast("Statut mis à jour");
+});
+
+/* ---------- Formulaire ---------- */
+$("#f-status").innerHTML = STATUSES.map(s => `<option>${s}</option>`).join("");
+
+function openForm(order){
+  editing = order || null;
+  $("#form-err").textContent = "";
+  $("#dlg-title").textContent = editing ? "Modifier la commande" : "Nouvelle commande";
+  $("#f-name").value = editing?.customer_name || "";
+  $("#f-num").value = editing?.order_number || "";
+  $("#f-date").value = editing?.receive_date || new Date().toISOString().slice(0, 10);
+  $("#f-status").value = editing?.status || STATUSES[0];
+  $("#f-note").value = editing?.note || "";
+  $("#f-file").value = "";
+  $("#del").hidden = !editing;
+  const cur = $("#f-current"); cur.innerHTML = "";
+  if (editing?.file_path && urls[editing.file_path]) {
+    const u = esc(urls[editing.file_path]);
+    cur.innerHTML = (isImage(editing.file_path) ? `<img class="preview" src="${u}" alt="Commande">` : "") +
+      `<br><a class="filelink" href="${u}" target="_blank" rel="noopener">Ouvrir le fichier joint</a>`;
+  }
+  $("#dlg").showModal();
+}
+$("#add").addEventListener("click", () => openForm(null));
+$("#cancel").addEventListener("click", () => $("#dlg").close());
+
+$("#form").addEventListener("submit", async e => {
+  e.preventDefault();
+  const err = $("#form-err"); err.textContent = "";
+  const num = $("#f-num").value.trim();
+  if (orders.some(o => o.order_number === num && o.id !== editing?.id) && !confirm("Ce numéro de commande existe déjà. Enregistrer quand même ?")) return;
+
+  const btn = $("#save"); btn.disabled = true; btn.textContent = "Enregistrement…";
+  try {
+    let file_path = editing?.file_path || null;
+    const f = $("#f-file").files[0];
+    if (f) {
+      if (f.size > 10 * 1024 * 1024) throw new Error("Fichier trop volumineux (10 Mo maximum).");
+      const ext = (f.name.split(".").pop() || "bin").toLowerCase().replace(/[^a-z0-9]/g, "");
+      const path = crypto.randomUUID() + "." + ext;
+      const up = await sb.storage.from(BUCKET).upload(path, f, { contentType: f.type || undefined });
+      if (up.error) throw up.error;
+      if (file_path) await sb.storage.from(BUCKET).remove([file_path]);
+      file_path = path;
+    }
+    const row = {
+      customer_name: $("#f-name").value.trim(),
+      order_number: num,
+      receive_date: $("#f-date").value || null,
+      status: $("#f-status").value,
+      note: $("#f-note").value.trim() || null,
+      file_path
+    };
+    const res = editing
+      ? await sb.from("orders").update(row).eq("id", editing.id)
+      : await sb.from("orders").insert(row);
+    if (res.error) throw res.error;
+    $("#dlg").close();
+    toast("Commande enregistrée");
+    await load();
+  } catch (ex) {
+    err.textContent = "Échec de l'enregistrement : " + (ex.message || ex);
+  } finally {
+    btn.disabled = false; btn.textContent = "Enregistrer";
+  }
+});
+
+$("#del").addEventListener("click", async () => {
+  if (!editing || !confirm("Supprimer cette commande définitivement ?")) return;
+  if (editing.file_path) await sb.storage.from(BUCKET).remove([editing.file_path]);
+  const { error } = await sb.from("orders").delete().eq("id", editing.id);
+  if (error) { $("#form-err").textContent = "Échec de la suppression : " + error.message; return; }
+  $("#dlg").close(); toast("Commande supprimée"); await load();
+});
+</script>
+</body>
+</html>
