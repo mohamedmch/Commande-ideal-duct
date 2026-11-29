@@ -60,7 +60,7 @@ header.top{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1p
 .chip[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
 main{max-width:900px;margin:0 auto;padding:14px 16px 110px}
 .list{display:grid;gap:12px}
-.order{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;display:grid;grid-template-columns:76px 1fr;gap:12px;cursor:pointer}
+.order{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;cursor:pointer}
 .thumb{width:76px;height:76px;border-radius:9px;background:var(--bg);border:1px solid var(--line);display:grid;place-items:center;overflow:hidden;color:var(--muted);font-weight:700;font-size:.85rem}
 .thumb img{width:100%;height:100%;object-fit:cover}
 .o-head{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
@@ -85,7 +85,13 @@ dialog::backdrop{background:rgba(0,0,0,.5)}
 .actions{display:flex;gap:10px;margin-top:18px;flex-wrap:wrap}
 .actions .btn-main{flex:1}
 .filelink{display:inline-block;margin-top:6px;color:var(--accent);font-weight:600}
-.preview{margin-top:8px;max-width:100%;max-height:220px;border-radius:9px;border:1px solid var(--line)}
+.files{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px;margin-top:10px}
+.fitem{border:1px solid var(--line);border-radius:10px;padding:6px;background:var(--bg);display:flex;flex-direction:column;gap:6px;font-size:.8rem}
+.fitem .fthumb{height:100px;border-radius:7px;overflow:hidden;display:grid;place-items:center;background:var(--card);color:var(--muted);font-weight:700;text-decoration:none}
+.fitem img{width:100%;height:100%;object-fit:cover}
+.fitem .fname{word-break:break-all;color:var(--muted)}
+.fitem button{border:1px solid var(--danger);color:var(--danger);background:transparent;border-radius:7px;padding:6px;cursor:pointer;min-height:34px}
+.fcount{color:var(--muted);font-size:.85rem;margin:0 0 8px}
 #toast{position:fixed;left:50%;transform:translateX(-50%);bottom:90px;background:var(--ink);color:var(--bg);padding:11px 16px;border-radius:10px;z-index:20;max-width:90vw}
 .err{color:var(--danger);min-height:1.3em;margin:10px 0 0;font-size:.9rem}
 @media (prefers-reduced-motion:no-preference){ .order{transition:border-color .15s} .order:hover{border-color:var(--accent)} }
@@ -145,9 +151,9 @@ dialog::backdrop{background:rgba(0,0,0,.5)}
     <select id="f-status"></select>
     <label for="f-note">Note</label>
     <textarea id="f-note" placeholder="Détails, remarques…"></textarea>
-    <label for="f-file">Image ou PDF de la commande</label>
-    <input id="f-file" type="file" accept="image/*,application/pdf">
-    <div id="f-current"></div>
+    <label for="f-file">Images ou PDF de la commande (plusieurs possibles)</label>
+    <input id="f-file" type="file" accept="image/*,application/pdf" multiple>
+    <div id="f-current" class="files"></div>
     <p class="err" id="form-err" role="alert"></p>
     <div class="actions">
       <button class="btn btn-main" id="save" type="submit">Enregistrer</button>
@@ -176,6 +182,12 @@ let editing = null;     // order being edited, or null for a new one
 
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const isImage = p => /\.(jpe?g|png|gif|webp|bmp|heic|avif)$/i.test(p || "");
+// file_path peut contenir un seul chemin (anciennes commandes) ou une liste JSON (plusieurs fichiers)
+const getFiles = o => {
+  const v = o && o.file_path; if (!v) return [];
+  if (v.startsWith("[")) { try { const a = JSON.parse(v); return Array.isArray(a) ? a : []; } catch { return []; } }
+  return [v];
+};
 const fmtDate = d => d ? new Date(d + "T00:00:00").toLocaleDateString("fr-FR") : "";
 
 function toast(msg){
@@ -208,12 +220,6 @@ async function load(){
   const { data, error } = await sb.from("orders").select("*").order("created_at", { ascending: false });
   if (error) { toast("Erreur de chargement : " + error.message); return; }
   orders = data;
-  const paths = orders.map(o => o.file_path).filter(Boolean);
-  urls = {};
-  if (paths.length) {
-    const res = await sb.storage.from(BUCKET).createSignedUrls(paths, 3600);
-    (res.data || []).forEach(x => { if (x.signedUrl) urls[x.path] = x.signedUrl; });
-  }
   render();
 }
 
@@ -233,15 +239,14 @@ function render(){
     return;
   }
   $("#list").innerHTML = shown.map(o => {
-    const url = urls[o.file_path];
-    const thumb = !o.file_path ? "—" : (isImage(o.file_path) && url ? `<img src="${esc(url)}" alt="" loading="lazy">` : "PDF");
+    const nf = getFiles(o).length;
     const idx = STATUSES.indexOf(o.status);
     return `<article class="order" data-id="${o.id}">
-      <div class="thumb">${thumb}</div>
       <div>
         <div class="o-head"><span class="o-num">N° ${esc(o.order_number)}</span><span class="o-date">${esc(fmtDate(o.receive_date))}</span></div>
         <div class="o-name">${esc(o.customer_name)}</div>
         ${o.note ? `<p class="o-note">${esc(o.note)}</p>` : ""}
+        ${nf ? `<p class="fcount">📎 ${nf} fichier${nf > 1 ? "s" : ""}</p>` : ""}
         <select class="status st-${idx}" data-id="${o.id}" aria-label="Statut de la commande ${esc(o.order_number)}">
           ${STATUSES.map(s => `<option ${s === o.status ? "selected" : ""}>${s}</option>`).join("")}
         </select>
@@ -272,7 +277,25 @@ $("#list").addEventListener("change", async e => {
 /* ---------- Formulaire ---------- */
 $("#f-status").innerHTML = STATUSES.map(s => `<option>${s}</option>`).join("");
 
-function openForm(order){
+let keptFiles = [];     // fichiers déjà enregistrés et conservés
+let removedFiles = [];  // fichiers à supprimer à l'enregistrement
+let newFiles = [];      // nouveaux fichiers choisis
+
+function renderFiles(){
+  const box = $("#f-current");
+  const old = keptFiles.map((p, i) => {
+    const u = urls[p];
+    const thumb = isImage(p)
+      ? (u ? `<a class="fthumb" href="${esc(u)}" target="_blank" rel="noopener"><img src="${esc(u)}" alt="Fichier ${i + 1}"></a>` : `<div class="fthumb">…</div>`)
+      : `<a class="fthumb" ${u ? `href="${esc(u)}" target="_blank" rel="noopener"` : ""}>PDF</a>`;
+    return `<div class="fitem">${thumb}<span class="fname">Fichier ${i + 1}</span><button type="button" data-kind="old" data-i="${i}">Retirer</button></div>`;
+  });
+  const nw = newFiles.map((f, i) =>
+    `<div class="fitem"><div class="fthumb">${f.type === "application/pdf" ? "PDF" : "Nouveau"}</div><span class="fname">${esc(f.name)}</span><button type="button" data-kind="new" data-i="${i}">Retirer</button></div>`);
+  box.innerHTML = old.concat(nw).join("");
+}
+
+async function openForm(order){
   editing = order || null;
   $("#form-err").textContent = "";
   $("#dlg-title").textContent = editing ? "Modifier la commande" : "Nouvelle commande";
@@ -283,14 +306,32 @@ function openForm(order){
   $("#f-note").value = editing?.note || "";
   $("#f-file").value = "";
   $("#del").hidden = !editing;
-  const cur = $("#f-current"); cur.innerHTML = "";
-  if (editing?.file_path && urls[editing.file_path]) {
-    const u = esc(urls[editing.file_path]);
-    cur.innerHTML = (isImage(editing.file_path) ? `<img class="preview" src="${u}" alt="Commande">` : "") +
-      `<br><a class="filelink" href="${u}" target="_blank" rel="noopener">Ouvrir le fichier joint</a>`;
-  }
+  keptFiles = getFiles(editing); removedFiles = []; newFiles = [];
+  renderFiles();
   $("#dlg").showModal();
+  // liens signés chargés seulement à l'ouverture de la commande
+  const need = keptFiles.filter(p => !urls[p]);
+  if (need.length) {
+    const res = await sb.storage.from(BUCKET).createSignedUrls(need, 3600);
+    (res.data || []).forEach(x => { if (x.signedUrl) urls[x.path] = x.signedUrl; });
+    if ($("#dlg").open && editing === (order || null)) renderFiles();
+  }
 }
+$("#f-file").addEventListener("change", e => {
+  for (const f of e.target.files) {
+    if (f.size > 10 * 1024 * 1024) { toast("« " + f.name + " » dépasse 10 Mo et a été ignoré."); continue; }
+    newFiles.push(f);
+  }
+  e.target.value = "";
+  renderFiles();
+});
+$("#f-current").addEventListener("click", e => {
+  const b = e.target.closest("button[data-kind]"); if (!b) return;
+  const i = +b.dataset.i;
+  if (b.dataset.kind === "old") removedFiles.push(...keptFiles.splice(i, 1));
+  else newFiles.splice(i, 1);
+  renderFiles();
+});
 $("#add").addEventListener("click", () => openForm(null));
 $("#cancel").addEventListener("click", () => $("#dlg").close());
 
@@ -302,17 +343,21 @@ $("#form").addEventListener("submit", async e => {
 
   const btn = $("#save"); btn.disabled = true; btn.textContent = "Enregistrement…";
   try {
-    let file_path = editing?.file_path || null;
-    const f = $("#f-file").files[0];
-    if (f) {
-      if (f.size > 10 * 1024 * 1024) throw new Error("Fichier trop volumineux (10 Mo maximum).");
-      const ext = (f.name.split(".").pop() || "bin").toLowerCase().replace(/[^a-z0-9]/g, "");
-      const path = crypto.randomUUID() + "." + ext;
-      const up = await sb.storage.from(BUCKET).upload(path, f, { contentType: f.type || undefined });
-      if (up.error) throw up.error;
-      if (file_path) await sb.storage.from(BUCKET).remove([file_path]);
-      file_path = path;
+    const uploaded = [];
+    try {
+      for (const f of newFiles) {
+        const ext = (f.name.split(".").pop() || "bin").toLowerCase().replace(/[^a-z0-9]/g, "");
+        const path = crypto.randomUUID() + "." + ext;
+        const up = await sb.storage.from(BUCKET).upload(path, f, { contentType: f.type || undefined });
+        if (up.error) throw up.error;
+        uploaded.push(path);
+      }
+    } catch (ex) {
+      if (uploaded.length) await sb.storage.from(BUCKET).remove(uploaded);
+      throw ex;
     }
+    const all = [...keptFiles, ...uploaded];
+    const file_path = all.length ? JSON.stringify(all) : null;
     const row = {
       customer_name: $("#f-name").value.trim(),
       order_number: num,
@@ -324,7 +369,11 @@ $("#form").addEventListener("submit", async e => {
     const res = editing
       ? await sb.from("orders").update(row).eq("id", editing.id)
       : await sb.from("orders").insert(row);
-    if (res.error) throw res.error;
+    if (res.error) {
+      if (uploaded.length) await sb.storage.from(BUCKET).remove(uploaded);
+      throw res.error;
+    }
+    if (removedFiles.length) await sb.storage.from(BUCKET).remove(removedFiles);
     $("#dlg").close();
     toast("Commande enregistrée");
     await load();
@@ -337,7 +386,7 @@ $("#form").addEventListener("submit", async e => {
 
 $("#del").addEventListener("click", async () => {
   if (!editing || !confirm("Supprimer cette commande définitivement ?")) return;
-  if (editing.file_path) await sb.storage.from(BUCKET).remove([editing.file_path]);
+  const fl = getFiles(editing); if (fl.length) await sb.storage.from(BUCKET).remove(fl);
   const { error } = await sb.from("orders").delete().eq("id", editing.id);
   if (error) { $("#form-err").textContent = "Échec de la suppression : " + error.message; return; }
   $("#dlg").close(); toast("Commande supprimée"); await load();
